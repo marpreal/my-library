@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
 import { Book, GoogleBook } from "../types";
 import Image from "next/image";
@@ -25,6 +25,7 @@ export default function BookModal({
   const [searchResults, setSearchResults] = useState<GoogleBook[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchError, setSearchError] = useState("");
 
   useEffect(() => {
     if (bookToEdit) {
@@ -65,38 +66,50 @@ export default function BookModal({
     }
   };
 
-  const handleSearch = async (query: string) => {
-    if (!query) {
-      alert("Please enter a search query.");
+  const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleSearch = (query: string) => {
+    if (searchTimeout.current) clearTimeout(searchTimeout.current);
+    setSearchError("");
+
+    if (!query.trim()) {
+      setSearchResults([]);
+      setSearchQuery("");
       return;
     }
 
-    const cleanQuery = query
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^a-zA-Z0-9 ]/g, "")
-      .toLowerCase()
-      .trim();
+    searchTimeout.current = setTimeout(async () => {
+      const cleanQuery = query
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9 ]/g, "")
+        .toLowerCase()
+        .trim();
 
-    setSearchQuery(cleanQuery);
-    setIsSearching(true);
+      if (cleanQuery.length < 2) return;
 
-    try {
-      const results = await searchBooks(cleanQuery);
-      setSearchResults(results);
-    } catch (error) {
-      console.error("Error fetching books:", error);
-    } finally {
-      setIsSearching(false);
-    }
+      setSearchQuery(cleanQuery);
+      setIsSearching(true);
+
+      try {
+        const results = await searchBooks(cleanQuery);
+        setSearchResults(results);
+        if (results.length === 0) setSearchError("No books found.");
+      } catch (error) {
+        console.error("Error fetching books:", error);
+        setSearchError("Search failed. Please try again.");
+      } finally {
+        setIsSearching(false);
+      }
+    }, 400);
   };
 
   const handleSelectBook = (book: GoogleBook) => {
-    const volumeInfo = book.volumeInfo;
-    setTitle(volumeInfo.title || "Unknown Title");
-    setAuthor((volumeInfo.authors || []).join(", ") || "Unknown Author");
-    setImageUrl(volumeInfo.imageLinks?.thumbnail || "");
+    setTitle(book.title || "Unknown Title");
+    setAuthor(book.authors.join(", ") || "Unknown Author");
+    setImageUrl(book.coverUrl || "");
     setSearchResults([]);
+    setSearchQuery("");
   };
   const highlightText = (text: string, query: string) => {
     if (!query || !text) return text;
@@ -132,45 +145,43 @@ export default function BookModal({
             className="w-full p-2 border rounded"
             onChange={(e) => handleSearch(e.target.value)}
           />
-          {isSearching && <p>Searching...</p>}
-          <ul className="mt-4 max-h-40 overflow-y-auto border rounded">
-            {searchResults.map((book) => (
-              <li
-                key={book.id}
-                className="p-2 border-b cursor-pointer hover:bg-gray-100 flex items-center"
-                onClick={() => handleSelectBook(book)}
-              >
-                {book.volumeInfo.imageLinks?.thumbnail ? (
-                  <Image
-                    src={book.volumeInfo.imageLinks.thumbnail}
-                    alt={book.volumeInfo.title || "No title available"}
-                    width={50}
-                    height={50}
-                    layout="intrinsic"
-                    className="w-12 h-12 mr-4"
-                  />
-                ) : (
-                  <Image
-                    src="https://via.placeholder.com/50"
-                    alt="Placeholder"
-                    width={50}
-                    height={50}
-                    layout="intrinsic"
-                    className="w-12 h-12 mr-4"
-                  />
-                )}
-
-                <div>
-                  <p className="font-bold">
-                    {highlightText(book.volumeInfo.title || "", searchQuery)}
-                  </p>
-                  <p className="text-sm text-gray-600">
-                    {book.volumeInfo.authors?.join(", ") || "Unknown Author"}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
+          {isSearching && <p className="text-sm text-gray-500">Searching...</p>}
+          {searchError && !isSearching && (
+            <p className="text-sm text-gray-400">{searchError}</p>
+          )}
+          {searchResults.length > 0 && (
+            <ul className="mt-2 max-h-48 overflow-y-auto border rounded shadow-md">
+              {searchResults.map((book) => (
+                <li
+                  key={book.id}
+                  className="p-2 border-b cursor-pointer hover:bg-gray-100 flex items-center"
+                  onClick={() => handleSelectBook(book)}
+                >
+                  {book.coverUrl ? (
+                    <Image
+                      src={book.coverUrl}
+                      alt={book.title}
+                      width={50}
+                      height={50}
+                      className="w-12 h-16 mr-4 object-cover rounded"
+                    />
+                  ) : (
+                    <div className="w-12 h-16 mr-4 bg-gray-200 rounded flex items-center justify-center text-xs text-gray-400">
+                      No img
+                    </div>
+                  )}
+                  <div>
+                    <p className="font-bold text-sm">
+                      {highlightText(book.title, searchQuery)}
+                    </p>
+                    <p className="text-xs text-gray-600">
+                      {book.authors.join(", ") || "Unknown Author"}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
 
           <input
             type="text"

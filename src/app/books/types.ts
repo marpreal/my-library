@@ -18,11 +18,7 @@ export type Review = {
 
 export type GoogleBook = {
   id: string;
-  volumeInfo: {
-    title: string;
-    authors?: string[];
-    imageLinks?: {
-      thumbnail?: string;
-    };
-  };
+  title: string;
+  authors: string[];
+  coverUrl?: string;
 };

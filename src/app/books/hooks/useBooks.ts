@@ -51,6 +51,8 @@ export function useBooks() {
     const bookDate = new Date(book.date);
     const matchesTitle = book.title.toLowerCase().includes(searchTitle.toLowerCase());
 
+    if (searchTitle) return matchesTitle;
+
     const matchesDateRange =
       selectedDates[0] && selectedDates[1]
         ? bookDate >= selectedDates[0] && bookDate <= selectedDates[1]
@@ -58,7 +60,7 @@ export function useBooks() {
         ? bookDate.getFullYear() === currentYear
         : bookDate.getMonth() === currentMonth && bookDate.getFullYear() === currentYear;
 
-    return matchesTitle && matchesDateRange;
+    return matchesDateRange;
   });
 
   const monthBooksCount = books.filter(
